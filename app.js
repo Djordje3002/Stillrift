@@ -1,4 +1,5 @@
 const $=s=>document.querySelector(s);
+const sceneToggle=$('#scenes'), sceneList=$('#scene-list');
 const tiles=Array.from(document.querySelectorAll('.tile'));
 const images=tiles.map(button=>button.firstElementChild);
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,7 +43,7 @@ function reset(){
   Object.assign(target,{x:0,y:0,z:0,lean:0});
 }
 function point(e){
-  if(active||$('dialog').open||e.target.closest('button')) return;
+  if(active||$('dialog').open||sceneToggle.getAttribute('aria-expanded')==='true'||e.target.closest('button')) return;
   controlled=true;
   target.x=clamp(e.clientX/innerWidth*2-1);
   target.y=clamp(e.clientY/innerHeight*2-1);
@@ -50,7 +51,7 @@ function point(e){
 addEventListener('pointermove',point);
 addEventListener('pointerdown',point);
 addEventListener('wheel',e=>{
-  if(active||$('dialog').open||e.ctrlKey)return;
+  if(active||$('dialog').open||sceneToggle.getAttribute('aria-expanded')==='true'||e.ctrlKey)return;
   controlled=true;
   target.z=clamp(target.z+e.deltaY*(e.deltaMode ? .045 : .00057),0,.43);
 },{passive:true});
@@ -74,8 +75,21 @@ function swap(i) {
   $('h1').replaceChildren(name);
   tone();
 }
-tiles.forEach((button,i)=>button.onclick=()=>select(i));
-$('#next').onclick=()=>select(requested+1);
+function setScenes(open,returnFocus=false){
+  sceneToggle.setAttribute('aria-expanded',String(open));
+  sceneList.toggleAttribute('inert',!open);
+  if(returnFocus)sceneToggle.focus({preventScroll:true});
+}
+sceneToggle.onclick=()=>setScenes(sceneList.hasAttribute('inert'));
+tiles.forEach((button,i)=>button.onclick=()=>{
+  setScenes(false,true);
+  select(i);
+});
+function dismissScenes(event){
+  if(!sceneList.hasAttribute('inert')&&!event.target.closest('.identity'))setScenes(false);
+}
+document.addEventListener('pointerdown',dismissScenes);
+document.addEventListener('focusin',dismissScenes);
 function fullscreen(){
   if(document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(()=>notify('Fullscreen is unavailable in this window.'));
@@ -85,6 +99,20 @@ $('#expand').onclick=fullscreen;
 document.onfullscreenchange=()=>$('#expand').setAttribute('aria-pressed',String(!!document.fullscreenElement));
 addEventListener('keydown',e=>{
   if($('dialog').open||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(!sceneList.hasAttribute('inert')){
+    if(e.key==='Escape'){
+      e.preventDefault();
+      setScenes(false,true);
+      return;
+    }
+    if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key)){
+      e.preventDefault();
+      const index=tiles.indexOf(document.activeElement);
+      const step=e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1;
+      tiles[index<0?scene:(index+step+tiles.length)%tiles.length].focus();
+    }
+    return;
+  }
   if(e.key==='ArrowRight') select(requested+1);
   if(e.key==='ArrowLeft') select(requested-1);
   if(e.key.toLowerCase()==='f'&&document.fullscreenEnabled)fullscreen();

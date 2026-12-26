@@ -14,10 +14,11 @@ Open the demo on a laptop, switch to fullscreen and select **Head tracking → E
 | --- | --- |
 | Mouse or touch drag | Look around |
 | Scroll or ↑ ↓ | Move forward and back in pointer mode |
-| Thumbnails or ← → | Travel between rooms |
+| Top-left arrow | Show or hide the three scenes. Choose a thumbnail to switch rooms. |
+| ← → | Switch rooms directly, or move between previews while the menu is open |
 | R or Home | Recenter the view or recalibrate tracking |
 | F | Toggle fullscreen where supported |
-| Esc or Stop tracking | Release the camera |
+| Esc | Close the scene menu, or stop tracking when the menu is closed |
 | Sound | Toggle procedural ambient noise |
 
 ## Three spatial studies
