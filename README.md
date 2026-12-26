@@ -1,10 +1,14 @@
-# Stillrift
+<h1 align="center">Stillrift</h1>
 
-**Three rooms seen through a virtual window.** Move your cursor or lean in front of the camera. The distant door follows your line of sight as the nearby walls slide past it.
+<p align="center">Look through a virtual window into three rooms. Move sideways and watch the near walls slide past the distant doorway.</p>
 
-[**Open Stillrift on GitHub Pages ↗**](https://djordje3002.github.io/Stillrift/)
+<p align="center"><a href="https://djordje3002.github.io/Stillrift/"><strong>Look through the window ↗</strong></a> &nbsp; · &nbsp; WebGL 2 · Motion parallax · Optional camera</p>
 
 [![Foundry, a sunlit industrial hall with a red steel door](foundry.jpg)](https://djordje3002.github.io/Stillrift/)
+
+## Try it without a camera
+
+Choose **Head tracking → Preview without camera** for a ten-second demonstration. Keep your eye on the red door in Foundry, then open the top-left arrow and switch to Atrium. The same movement reveals how the foreground frames each space differently.
 
 ## Try it
 
@@ -49,3 +53,5 @@ python3 -m http.server 8080
 Open [localhost:8080](http://localhost:8080). For camera access use localhost or HTTPS, a browser with camera support, and an internet connection for the optional detector.
 
 The project deploys directly from the root of the main branch on GitHub Pages. The landmark measurement and motion filters live in [tracking.js](tracking.js). The renderer lives in [space.js](space.js), with input, tracking, transitions and room tone in [app.js](app.js).
+
+[Look through the window ↗](https://djordje3002.github.io/Stillrift/) · [More interactive projects](https://github.com/Djordje3002#03--creative-development--3d)
