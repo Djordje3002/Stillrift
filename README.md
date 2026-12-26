@@ -8,14 +8,14 @@
 
 ## Try it
 
-Open the demo on a laptop, switch to fullscreen and select **Head tracking → Enable camera**. Start centered, wait for the tracking indicator, then lean slowly to either side while looking at the far door. Move closer to push the view forward.
+Open the demo on a laptop, switch to fullscreen and select **Head tracking → Enable camera**. Start centered, wait for the tracking indicator, then lean slowly to either side while looking at the far door. Lean closer to widen the view through the window. To try the movement first, select **Head tracking → Preview without camera**. This loops a ten-second simulated head movement through the live filter and renderer.
 
 | Control | Action |
 | --- | --- |
 | Mouse or touch drag | Look around |
 | Scroll or ↑ ↓ | Move forward and back in pointer mode |
 | Thumbnails or ← → | Travel between rooms |
-| Home | Recenter the view or recalibrate tracking |
+| R or Home | Recenter the view or recalibrate tracking |
 | F | Toggle fullscreen where supported |
 | Esc or Stop tracking | Release the camera |
 | Sound | Toggle procedural ambient noise |
@@ -29,13 +29,13 @@ Open the demo on a laptop, switch to fullscreen and select **Head tracking → E
 
 ## How the illusion works
 
-Each room starts with an original AI-generated architectural image. A hand-calibrated WebGL 2 mesh gives the walls, ceiling, floor and back wall different depths. The vertex shader projects the room through a stationary screen as the viewer moves. The Foundry lamps have separate geometry, and a fragment shader animates the water in Vault.
+Each room starts with an original AI-generated architectural image. A hand-calibrated WebGL 2 mesh gives the walls, ceiling, floor and back wall different depths. The vertex shader projects the room through a stationary screen as the viewer moves. Foundry uses twelve measured cross sections, independent hanging lamps and a recessed doorway, and a fragment shader animates the water in Vault.
 
 Movement is intentionally bounded. The camera can shift within the window and push in, but unseen areas behind the walls are outside the scene. A CSS perspective fallback handles local file previews and devices without WebGL 2. The reduced-motion setting disables idle movement, particles and travel transitions.
 
 ## Camera and privacy
 
-The default interaction requires no camera. Opting in loads [MediaPipe Face Detector](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector/web_js) from jsDelivr and model weights from Google storage. Tracking uses the position and size of a face in the live video. Frames stay on the device. The app does not record video, request microphone access or send tracking data to a server. Switching tabs stops the camera.
+The default interaction requires no camera. Opting in loads [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js) from jsDelivr and model weights from Google storage. The app estimates eye position and distance from eye corners and temples, then calibrates against seven samples. A motion-sensitive filter steadies the view when you pause. A damped spring updates the viewpoint at display speed. Compatible browsers process one fresh frame at a time in a worker, with a main-thread fallback. Frames stay on the device. The app does not record video, request microphone access or send tracking data to a server. Switching tabs stops the camera.
 
 ## Run locally
 
@@ -47,4 +47,4 @@ python3 -m http.server 8080
 
 Open [localhost:8080](http://localhost:8080). For camera access use localhost or HTTPS, a browser with camera support, and an internet connection for the optional detector.
 
-The project deploys directly from the root of the main branch on GitHub Pages. The renderer lives in [space.js](space.js), with input, tracking, transitions and room tone in [app.js](app.js).
+The project deploys directly from the root of the main branch on GitHub Pages. The landmark measurement and motion filters live in [tracking.js](tracking.js). The renderer lives in [space.js](space.js), with input, tracking, transitions and room tone in [app.js](app.js).

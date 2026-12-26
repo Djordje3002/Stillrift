@@ -25,10 +25,10 @@ function size(){
   gl?.viewport(0,0,canvas.width,canvas.height);
   dust.width=innerWidth;dust.height=innerHeight;
 }
-const target={x:0,y:0,z:0}, eye={x:reduced.matches ? 0 : -.39,y:0,z:0};
+const target={x:0,y:0,z:0,lean:0},velocity={...target},eye={lean:0,x:reduced.matches ? 0 : -.39,y:0,z:0};
 let last=0,elapsed=0,scene=0,requested=0,transition=null,controlled=false;
-let active=false,deviceAim=null;
-const hint=()=>$('#hint').textContent=active?'Lean to explore':touch.matches?'Drag to explore':'Move to explore';
+let active=false,preview=false,previewTime=0;
+const hint=()=>$('#hint').textContent=preview?'Tracking preview':active?'Lean to explore':touch.matches?'Drag to explore':'Move to explore';
 hint();
 touch.addEventListener('change',hint);
 let statusTimer;
@@ -39,7 +39,7 @@ function notify(message,ms=3500){
 }
 function reset(){
   controlled=true;
-  Object.assign(target,{x:0,y:0,z:0});
+  Object.assign(target,{x:0,y:0,z:0,lean:0});
 }
 function point(e){
   if(active||$('dialog').open||e.target.closest('button')) return;
@@ -89,7 +89,7 @@ addEventListener('keydown',e=>{
   if(e.key==='ArrowLeft') select(requested-1);
   if(e.key.toLowerCase()==='f'&&document.fullscreenEnabled)fullscreen();
   if(e.key==='Escape'&&active)stopCamera();
-  if(e.key==='Home'){reset();deviceAim=null}
+  if(e.key==='Home'||e.key.toLowerCase()==='r'){reset();motion=new HeadMotion();if(active&&!preview)notify('Hold still to recenter',1100)}
   if(!active&&['ArrowUp','ArrowDown'].includes(e.key)){
     controlled=true;
     target.z=clamp(target.z+(e.key==='ArrowUp' ? .07 : -.07),0,.43);
@@ -98,19 +98,23 @@ addEventListener('keydown',e=>{
 
 // Airborne particles occupy independent depths in front of the room.
 const motes=Array.from({length:155},()=>[Math.random(),Math.random(),Math.random(),Math.random()*6.28]);
-function atmosphere(t,x,y,z){
+function atmosphere(t,x,y,z,lean){
   const W=dust.width,H=dust.height;
   ctx.clearRect(0,0,W,H);
   if(reduced.matches)return;
   ctx.fillStyle=['#ffe9bd','#ffffcc','#ff9e79'][scene];
   for(const [u,v,d,phase] of motes){
     const speed=.007+.012*d;
-    const px=((u+.024*Math.sin(t*speed*4+phase)+x*(.15-d*.29))%1+1)%1;
-    const py=((v-t*speed*.5+y*(.1-d*.2))%1+1)%1;
+    const px=(u+.024*Math.sin(t*speed*4+phase)+1)%1;
+    const py=(v-t*speed*.5%1+1)%1;
     const light=scene===0?px+.46*py-.96:scene===1?px-.29:px-.5;
     ctx.globalAlpha=(.09+.49*Math.exp(-22*light*light))*(.68+.32*Math.sin(phase+t));
     ctx.beginPath();
-    ctx.arc(W*(.5+(px-.5)/(1-d*z)),H*(.5+(py-.5)/(1-d*z)),.38+1.19*d*d,0,Math.PI*2);
+    const depth=.18+d*.94;
+    const w=1-depth*(z+lean);
+    const sx=(px-.5)*(1-lean)+x*.24*(1-depth);
+    const sy=(py-.5)*(1-lean)+y*.11*(1-depth);
+    ctx.arc(W*(.5+sx/w),H*(.5+sy/w),(.38+1.19*d*d)/w,0,Math.PI*2);
     ctx.fill();
   }
 }
@@ -123,8 +127,18 @@ function tick(now){
     target.x=.32*Math.sin(elapsed*.47);
     target.y=.084*Math.sin(elapsed*.82);
   }
-  const amount=reduced.matches?1:1-Math.exp(-dt*(active?13:8.3));
-  for(const k of ['x','y','z'])eye[k]=mix(eye[k],target[k],amount);
+  if(preview){
+    // A repeatable, camera-free pass through the same tracking pipeline.
+    const t=(elapsed-previewTime)%10;
+    const keys=[[0,0,0,1],[.55,0,0,1],[3,.66,-.08,1.03],[3.65,.66,-.08,1.03],
+      [5.9,-.62,.12,1.08],[7,-.56,.16,1.42],[8,-.51,.1,1.06],[9.7,0,0,1],[10,0,0,1]];
+    const j=keys.findIndex(k=>k[0]>t),a=keys[j-1],b=keys[j];
+    const at=k=>mix(a[k],b[k],smooth((t-a[0])/(b[0]-a[0])));
+    const width=.23*at(3);
+    const sample=motion.update({u:.5-width*at(1),v:.36+width*at(2),width},now);
+    if(sample)Object.assign(target,sample);
+  }
+  follow(eye,velocity,target,dt,active,reduced.matches);
   let dive=0;
   if(transition){
     const p=reduced.matches?1:clamp((elapsed-transition.start)/1.28,0,1);
@@ -138,103 +152,149 @@ function tick(now){
   const x=eye.x*Math.min(1,ratio*1.32)*(1-dive);
   const y=eye.y*(1-dive);
   const z=mix(eye.z,.46,dive);
-  const zoom=1.134+intro*.13+dive**2*.56;
-  paint(scene,x,y,z,zoom,reduced.matches?0:elapsed);
-  atmosphere(elapsed,x,y,z);
+  const lean=eye.lean*(1-dive);
+  const zoom=1.15+.55*Math.max(0,lean)+intro*.13+dive**2*.56;
+  paint(scene,x,y,z,zoom,reduced.matches?0:elapsed,lean);
+  atmosphere(elapsed,x,y,z,lean);
 }
 waitForImage(0).then(()=>{
   prepare();size();requestAnimationFrame(tick);
 }).catch(()=>notify('The space could not load. Refresh to try again.',0));
 
-// Optional on-device face detection. Neither the detector nor the camera
-// is touched on page load. A session token invalidates slow permission flows.
+// One frame in flight. Obsolete frames are dropped rather than queued.
+// A session number prevents a late permission result from restarting video.
 const video=document.createElement('video');
 video.muted=true;video.playsInline=true;
 const track=$('#track'),modal=$('dialog');
-let session=0,detectorPromise,frameId;
-const vision='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-async function loadDetector(){
-  const {FaceDetector,FilesetResolver}=await import(vision+'/vision_bundle.mjs');
-  const files=await FilesetResolver.forVisionTasks(vision+'/wasm');
-  return FaceDetector.createFromOptions(files,{
-    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite'},
-    runningMode:'VIDEO',minDetectionConfidence:.52
-  });
-}
+let session=0,worker,detector,frameId,deadline;
+let motion=new HeadMotion();
 function stopCamera(message=''){
   session++;
-  active=false;
-  cancelAnimationFrame(frameId);
+  active=false;preview=false;
+  clearTimeout(deadline);
+  if(video.cancelVideoFrameCallback)video.cancelVideoFrameCallback(frameId);
+  else cancelAnimationFrame(frameId);
+  worker?.terminate();worker=null;
+  detector?.close();detector=null;
   video.srcObject?.getTracks().forEach(t=>t.stop());
   video.srcObject=null;
   track.setAttribute('aria-pressed','false');
+  track.setAttribute('aria-label','Head tracking');
   track.querySelector('span').textContent='Head tracking';
-  deviceAim=null;
   reset();hint();notify(message);
 }
-function faceView(box,w,h) {
-  // Mirror webcam X so the vanishing point follows physical head motion.
-  const u=(box.originX+box.width*.5)/w, v=(box.originY+box.height*.43)/h;
-  const scale=box.width/w;
-  if(!deviceAim)deviceAim={u,v,scale};
-  const size=Math.max(.145,deviceAim.scale);
-  target.x=clamp((deviceAim.u-u)*1.57/size);
-  target.y=clamp((v-deviceAim.v)*1.83/size);
-  target.z=clamp(.083+.56*(scale/size-1),0,.43);
+function enterMode(label){
+  modal.close();active=true;reset();hint();
+  motion=new HeadMotion();
+  track.setAttribute('aria-pressed','true');
+  track.setAttribute('aria-label',label);
+  track.querySelector('span').textContent=label;
 }
+function scheduleFrame(fn){
+  if(video.requestVideoFrameCallback){
+    frameId=video.requestVideoFrameCallback((t,meta)=>fn(t,meta.mediaTime));
+  }else frameId=requestAnimationFrame(t=>fn(t,video.currentTime));
+}
+
 async function startCamera(){
-  modal.close();
   if(!navigator.mediaDevices?.getUserMedia){
-    notify('Camera unavailable. Try the HTTPS site or use pointer controls.');return;
+    modal.close();notify('Camera unavailable. Try the HTTPS site or use pointer controls.');return;
   }
   const code=++session;
-  active=true;reset();hint();
-  track.setAttribute('aria-pressed','true');
-  track.querySelector('span').textContent='Stop tracking';
+  enterMode('Stop tracking');
   notify('Allow camera access to start tracking',0);
+  const valid=()=>code===session;
+  const fail=()=>{if(valid())stopCamera('Tracking interrupted. Pointer controls are on.')};
   try {
     const stream=await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:'user',width:{ideal:480},height:{ideal:360}},audio:false
+      video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}},audio:false
     });
-    if(session!==code){stream.getTracks().forEach(t=>t.stop());return}
-    stream.getVideoTracks()[0].onended=()=>{if(code===session)stopCamera('Camera disconnected')};
+    if(!valid()){stream.getTracks().forEach(t=>t.stop());return}
+    stream.getVideoTracks()[0].onended=()=>{if(valid())stopCamera('Camera disconnected')};
     video.srcObject=stream;
     notify('Loading on-device tracking…',0);
+    deadline=setTimeout(fail,35000);
     await video.play();
-    if(code!==session)return;
-    detectorPromise??=loadDetector().catch(e=>{detectorPromise=null;throw e});
-    const detector=await detectorPromise;
-    if(code!==session)return;
-    let prev=-100,seen=-1000,locked=false;
-    notify('Sit centered and face the camera',0);
-    function detect(now){
-      if(code!==session)return;
-      if(now-prev>40&&video.readyState>=2) {
-        prev=now;
-        try{
-          const box=detector.detectForVideo(video,now).detections[0]?.boundingBox;
-          if(box){
-            faceView(box,video.videoWidth,video.videoHeight);
-            if(!locked)notify('Tracking on · Lean to explore',2100);
-            locked=true;seen=now;
-          } else if(locked&&now-seen>850){
-            locked=false;reset();notify('Move back into view',0);
-          }
-        } catch {stopCamera('Tracking interrupted. Pointer controls are on.');return}
+    if(!valid())return;
+    let seen=0,locked=false,media=-1,fallback=false;
+    function result(pose,now){
+      if(!valid())return;
+      const view=motion.update(pose,now);
+      if(view){
+        Object.assign(target,view);
+        if(!locked)notify('Tracking on · Lean to explore',1700);
+        locked=true;seen=now;
+      }else if(locked&&now-seen>950){
+        // Brief occlusions hold the last pose. Ease back if the face leaves.
+        locked=false;reset();notify('Move back into view',0);
       }
-      frameId=requestAnimationFrame(detect);
+      scheduleFrame(sample);
     }
-    frameId=requestAnimationFrame(detect);
+    function ready(){
+      clearTimeout(deadline);
+      notify('Look straight ahead for a moment',0);
+      scheduleFrame(sample);
+    }
+    async function runLocal(){
+      if(fallback||!valid())return;
+      fallback=true;
+      worker?.terminate();worker=null;
+      try{
+        const local=await createTracker();
+        if(!valid()){local.close();return}
+        detector=local;
+        ready();
+      }catch{fail()}
+    }
+    async function sample(now,stamp){
+      if(!valid())return;
+      if(video.readyState<2||stamp===media){scheduleFrame(sample);return}
+      media=stamp;
+      const current=worker;
+      try{
+        if(current){
+          const frame=await createImageBitmap(video);
+          if(!valid()||worker!==current){frame.close();return}
+          current.postMessage({frame,now},[frame]);
+        }else{
+          const points=detector.detectForVideo(video,now).faceLandmarks[0];
+          result(measure(points,video.videoHeight/video.videoWidth),now);
+        }
+      }catch{if(current)runLocal();else fail()}
+    }
+    if(typeof Worker==='undefined'||!window.createImageBitmap||!window.OffscreenCanvas){
+      runLocal();return;
+    }
+    try{
+      worker=new Worker('tracking.js?v=2');
+      worker.onerror=e=>{e.preventDefault();runLocal()};
+      worker.onmessage=({data})=>{
+        if(!valid()||fallback)return;
+        if(data.failed)runLocal();
+        else if(data.ready)ready();
+        else result(data.pose,data.now);
+      };
+      worker.postMessage({});
+    }catch{runLocal()}
   } catch(error){
-    if(session!==code)return;
+    if(!valid())return;
     stopCamera(error.name==='NotAllowedError'?'Camera access declined. Pointer controls are on.':
       'Could not start tracking. Check your camera and connection.');
   }
 }
 track.onclick=()=>active?stopCamera():modal.showModal();
 $('#start').onclick=startCamera;
+$('#preview').onclick=()=>{
+  preview=true;
+  previewTime=elapsed;
+  enterMode('Stop preview');
+};
 $('#close').onclick=()=>modal.close();
-modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
+modal.onclick=e=>{
+  if(e.target!==modal)return;
+  const b=modal.getBoundingClientRect();
+  if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close();
+};
 addEventListener('pagehide',()=>{if(active)stopCamera()});
 
 // Quiet procedural room tone, generated from filtered noise.

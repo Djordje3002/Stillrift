@@ -9,8 +9,9 @@
   <link rel="icon" href="mark.svg">
   <link rel="preload" href="foundry.jpg" as="image">
   <link rel="stylesheet" href="style.css">
-  <script defer src="space.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="tracking.js?v=2"></script>
+  <script defer src="space.js?v=2"></script>
+  <script defer src="app.js?v=2"></script>
 </head>
 <body>
   <main id="stage">
@@ -57,9 +58,10 @@
       <button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
       <img src="mark.svg" alt="" width="34">
       <h2 id="heading">Head tracking</h2>
-      <p>Sit centered in front of your camera. Once the view locks in, lean left, right, up or down to look around. Move closer to step inside.</p>
+      <p>Sit centered in front of your camera. Once the view locks in, lean left, right, up or down to look around. Move closer to see more of the room. Press R to recenter.</p>
       <p>Face detection runs on this device. Camera frames are never saved or sent anywhere. Press the tracking button again to stop.</p>
       <button id="start">Enable camera</button>
+      <button id="preview" style="width:100%;height:42px;margin-top:8px">Preview without camera</button>
     </dialog>
   </main>
 </body>
